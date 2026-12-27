@@ -1,0 +1,164 @@
+; BEEP - a note on the speaker of the RunCPM ESP32-C3 port
+;
+; Assemble on RunCPM:   Z80ASM BEEP/F     (makes BEEP.COM)
+; Use:   BEEP              1000 Hz for 0.1 s
+;        BEEP 440          440 Hz for 0.1 s
+;        BEEP 440 50       440 Hz for 0.5 s (duration in 1/100 s, up to 65535)
+;        BEEP 0 100        a pause of 1 s
+;        BEEP 440 50 64    the same at volume 64 (0-255; the volume stays
+;                          until changed, the console's beep too)
+; The note is queued and BEEP returns at once: it plays on while CP/M goes
+; on. Speaker ports (README): 14h/15h frequency in Hz (low/high byte), 16h
+; duration in 1/100 s (writing it queues the note; reading it gives the
+; free places in the queue), 17h stop (out) / busy (in), 18h volume 0-255.
+
+bdos	equ	5
+sfreql	equ	14h
+sfreqh	equ	15h
+sdur	equ	16h
+sbusy	equ	17h
+svol	equ	18h
+
+	org	100h
+start:	in	a,(sdur)	; no speaker: both ports read 0
+	ld	b,a
+	in	a,(sbusy)
+	or	b
+	jr	nz,ok
+	ld	de,mnone
+	ld	c,9
+	jp	bdos		; returns to CP/M
+ok:	xor	a
+	ld	(hasvol),a
+	ld	hl,1000		; defaults: 1000 Hz, 0.1 s
+	ld	(freq),hl
+	ld	hl,10
+	ld	(dur),hl
+	ld	hl,80h		; command tail: length, then the text
+	ld	b,(hl)
+	inc	hl
+	call	skipsp
+	jr	z,play		; no arguments
+	call	getnum
+	jr	c,usage
+	ld	(freq),de
+	call	skipsp
+	jr	z,play
+	call	getnum
+	jr	c,usage
+	ld	(dur),de
+	call	skipsp
+	jr	z,play
+	call	getnum		; volume 0-255
+	jr	c,usage
+	ld	a,d
+	or	a
+	jr	nz,usage
+	ld	a,e
+	ld	(vol),a
+	ld	a,1
+	ld	(hasvol),a
+	call	skipsp
+	jr	nz,usage	; something after the third number
+play:	ld	a,(hasvol)	; all arguments checked: now the ports
+	or	a
+	jr	z,play1
+	ld	a,(vol)
+	out	(svol),a
+play1:	ld	hl,(freq)
+	ld	a,l
+	out	(sfreql),a
+	ld	a,h
+	out	(sfreqh),a
+	ld	hl,(dur)
+ploop:	ld	a,h		; queue the duration in pieces of at most 255
+	or	l
+	ret	z
+	ld	a,h
+	or	a
+	ld	a,255
+	jr	nz,piece
+	ld	a,l
+piece:	ld	c,a
+pwait:	in	a,(sdur)	; wait for a free place in the queue
+	or	a
+	jr	z,pwait
+	ld	a,c
+	out	(sdur),a
+	ld	e,c
+	ld	d,0
+	or	a
+	sbc	hl,de
+	jr	ploop
+
+usage:	ld	de,musage
+	ld	c,9
+	jp	bdos
+
+; skip spaces: HL text, B characters left; Z = nothing left
+skipsp:	ld	a,b
+	or	a
+	ret	z
+	ld	a,(hl)
+	cp	' '
+	ret	nz
+	inc	hl
+	dec	b
+	jr	skipsp
+
+; decimal number at HL (B characters left) -> DE; carry = not a number
+; (no digit, a non-digit before the next space, or over 65535)
+getnum:	ld	de,0
+	ld	c,0		; digits read
+gn1:	ld	a,b
+	or	a
+	jr	z,gnend
+	ld	a,(hl)
+	cp	' '
+	jr	z,gnend
+	sub	'0'
+	jr	c,gnerr
+	cp	10
+	jr	nc,gnerr
+	push	hl
+	ld	h,d		; DE = DE * 10 + digit
+	ld	l,e
+	add	hl,hl
+	jr	c,gnovf
+	ld	d,h
+	ld	e,l
+	add	hl,hl
+	jr	c,gnovf
+	add	hl,hl
+	jr	c,gnovf
+	add	hl,de
+	jr	c,gnovf
+	ld	e,a
+	ld	d,0
+	add	hl,de
+	jr	c,gnovf
+	ex	de,hl
+	pop	hl
+	inc	c
+	inc	hl
+	dec	b
+	jr	gn1
+gnovf:	pop	hl
+gnerr:	scf
+	ret
+gnend:	ld	a,c
+	or	a
+	jr	z,gnerr
+	or	a		; no carry
+	ret
+
+mnone:	db	'No speaker: this firmware has no SOUND_SPEAKER (ports 14h-18h).',13,10,'$'
+musage:	db	'BEEP [Hz [duration in 1/100 s [volume 0-255]]]   a note on the speaker',13,10
+	db	'  BEEP            1000 Hz for 0.1 s',13,10
+	db	'  BEEP 440 50     A for half a second (Hz 0 = a pause)',13,10
+	db	'  BEEP 440 50 64  the same, quieter (the volume stays)',13,10,'$'
+freq:	dw	0
+dur:	dw	0
+vol:	db	0
+hasvol:	db	0
+	end

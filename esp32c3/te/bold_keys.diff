@@ -1,0 +1,227 @@
+--- upstream/te.h
++++ esp32c3/te/te.h
+@@ -75,7 +75,7 @@
+ /* Version
+    -------
+ */
+-#define VERSION "v1.73 / 20 Nov 2021 for CP/M"
++#define VERSION "v1.73 + bold keys for CP/M"
+ 
+ /* Copyright
+    ---------
+@@ -132,6 +132,12 @@
+ #define CRT_LONG 1
+ #endif
+ 
++/* RunCPM ESP32-C3 port, Dec 2026: menu letters and key names in bold
++   when the CRT has CrtBold(), see te_ansi.c. */
++#ifndef CRT_CAN_BOLD
++#define CRT_CAN_BOLD 0
++#endif
++
+ /* Layout characters
+    -----------------
+ */
+--- upstream/te_ui.c
++++ esp32c3/te/te_ui.c
+@@ -232,6 +232,45 @@
+ 	putchrx(' ', FILENAME_MAX - strlen(s) - 1);
+ }
+ 
++/* Print a key name in bold, if the CRT can (bold keys)
++   -----------------------------------------------------
++*/
++PutKey(s)
++char *s;
++{
++#if CRT_CAN_BOLD
++	CrtBold(1); putstr(s); CrtBold(0);
++#else
++	putstr(s);
++#endif
++}
++
++/* Print a menu entry centered, its first upper case letter
++   (the key to press) in bold, if the CRT can (bold keys)
++   --------------------------------------------------------
++*/
++MenuEntry(row, txt)
++int row; char *txt;
++{
++#if CRT_CAN_BOLD
++	int done;
++
++	CrtLocate(row, (cf_cols - strlen(txt)) / 2);
++
++	for(done = 0; *txt; ++txt) {
++		if(!done && *txt >= 'A' && *txt <= 'Z') {
++			CrtBold(1); putchr(*txt); CrtBold(0);
++			done = 1;
++		}
++		else {
++			putchr(*txt);
++		}
++	}
++#else
++	CenterText(row, txt);
++#endif
++}
++
+ /* Print message on system line
+    ----------------------------
+    Message can be NULL == blank line / clear system line.
+@@ -253,7 +292,7 @@
+ */
+ SysLineEdit()
+ {
+-	SysLine(GetKeyName(K_ESC));	putstr(" = menu");
++	SysLine(NULL); PutKey(GetKeyName(K_ESC)); putstr(" = menu");
+ }
+ 
+ /* Print message on system line and wait
+@@ -273,12 +312,12 @@
+ 
+ 	if(cr)
+ 	{
+-		putstr(GetKeyName(K_CR)); putstr(" = "); putstr(cr); putstr(", ");
++		PutKey(GetKeyName(K_CR)); putstr(" = "); putstr(cr); putstr(", ");
+ 	}
+ 
+ 	if(esc)
+ 	{
+-		putstr(GetKeyName(K_ESC)); putstr(" = "); putstr(esc);
++		PutKey(GetKeyName(K_ESC)); putstr(" = "); putstr(esc);
+ 	}
+ 
+ 	if(s)
+@@ -347,7 +386,7 @@
+ 
+ 	SysLine(what);
+ 	putstr(" (");
+-	putstr(GetKeyName(K_ESC));
++	PutKey(GetKeyName(K_ESC));
+ 	putstr(" = cancel): ");
+ 
+ 	ch = ReadLine(buf, maxlen);
+@@ -597,16 +636,16 @@
+ 			CenterText(row++, "OPTIONS");
+ 			row++;
+ #if CRT_LONG
+-			CenterText(row++, "New");
+-			CenterText(row++, "Open");
+-			CenterText(row++, "Save");
+-			CenterText(row++, "save As");
++			MenuEntry(row++, "New");
++			MenuEntry(row++, "Open");
++			MenuEntry(row++, "Save");
++			MenuEntry(row++, "save As");
+ #if OPT_MACRO
+-			CenterText(row++, "Insert");
++			MenuEntry(row++, "Insert");
+ #endif			
+-			CenterText(row++, "Help");
+-			CenterText(row++, "aBout te");
+-			CenterText(row  , "eXit te");
++			MenuEntry(row++, "Help");
++			MenuEntry(row++, "aBout te");
++			MenuEntry(row  , "eXit te");
+ #else
+ #if OPT_MACRO
+ 			CenterText(row++, "New     Open  Save      Save As");
+@@ -623,7 +662,7 @@
+ 		if(ask)
+ 		{
+ 			SysLine("Option (");
+-			putstr(GetKeyName(K_ESC));
++			PutKey(GetKeyName(K_ESC));
+ 			putstr(" = back): ");
+ 		}
+ 		else
+@@ -821,11 +860,21 @@
+ int ch;
+ {
+ 	if(ch) {
++#if CRT_CAN_BOLD
++		CrtBold(1);
++#endif
+ 		if(ch < 32 || ch == 0x7F) {
+ 			putchr('^'); putchr(ch != 0x7F ? '@' + ch : '?');
++#if CRT_CAN_BOLD
++			CrtBold(0);
++#endif
+ 		}
+ 		else {
+-			putchr(ch); putchr(' ');
++			putchr(ch);
++#if CRT_CAN_BOLD
++			CrtBold(0);
++#endif
++			putchr(' ');
+ 		}
+ 	}
+ 	else {
+--- upstream/te_ansi.c
++++ esp32c3/te/te_ansi.c
+@@ -48,6 +48,12 @@
+ 	It needs to translate some keyboard codes.
+ */
+ 
++/* RunCPM ESP32-C3 port, Dec 2026: menu letters and key names in bold
++   (CrtBold); Backspace (DEL) deletes left, the Delete key (ESC [ 3 ~)
++   deletes right. Changes marked "bold keys".
++*/
++#define CRT_CAN_BOLD 1
++
+ /* Default configuration values
+    ----------------------------
+ */
+@@ -148,8 +154,16 @@
+ 	   PGDN:  ESC [ 6 ~ --> ^C
+ 	   HOME:  ESC [ 7 ~ --> ^V  (VT100)
+ 	   END:   ESC [ 8 ~ --> ^A  (VT100)
++	   DEL:   ESC [ 3 ~ --> DEL (delete right; bold keys port)
++
++	   Backspace: most terminals (Linux included) send DEL (0x7F) for the
++	   Backspace key; it is translated to ^H (delete left), and the Delete
++	   key (ESC [ 3 ~) gives DEL (delete right). Bold keys port, Dec 2026.
+ 	*/
+ 
++	if(ch == DEL)
++		return CTL_H;
++
+ 	if(ch == 0x1B)
+ 	{
+ 		if(CrtInSt())
+@@ -174,6 +188,7 @@
+ 							return CTL_V;
+ 						case 'F' : /* END */
+ 							return CTL_A;
++						case '3' : /* DEL */
+ 						case '5' : /* PGUP */
+ 						case '6' : /* PGDN */
+ 						case '7' : /* HOME */
+@@ -190,6 +205,9 @@
+ 										else if(ex == '7') {
+ 											return CTL_V;
+ 										}
++										else if(ex == '3') {
++											return DEL;
++										}
+ 										else {
+ 											return CTL_A;
+ 										}
+@@ -278,4 +296,13 @@
+ 	CrtOut(27); CrtOut('['); CrtOut(on ? '7' : '0'); CrtOut('m');
+ }
+ 
++/* Turn on / off bold (bold keys)
++   ------------------------------
++*/
++CrtBold(on)
++int on;
++{
++	CrtOut(27); CrtOut('['); CrtOut(on ? '1' : '0'); CrtOut('m');
++}
++
+ 
+\ No newline at end of file

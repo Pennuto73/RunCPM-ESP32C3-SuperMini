@@ -1,0 +1,334 @@
+; PSGPLAY - plays .PSG files (YM2149 / AY-3-8910 register logs, as written
+; by MSX and ZX Spectrum emulators) on the emulated YM2149 of the RunCPM
+; ESP32-C3 port.
+;
+; Assemble on RunCPM:   Z80ASM PSGPLAY/F     (makes PSGPLAY.COM)
+; Use:   PSGPLAY SONG           plays SONG.PSG (any key stops)
+;        PSGPLAY SONG.XYZ       another extension
+;
+; The .PSG format: a 16-byte header ("PSG", 1Ah, version, frame rate in Hz
+; from version 10 on), then the data, one frame after another:
+;   00h-0Fh r, v   write v to register r
+;   FFh            end of a frame (wait for the next interrupt)
+;   FEh n          wait n*4 frames
+;   FDh            end of the music
+; Other bytes are skipped (also the 1Ah padding of the last CP/M record).
+; The file is read 128 bytes at a time: any length.
+;
+; Timing: CP/M has no timer, so the frames are timed by the note queue of
+; voice 0 (the beeper): a pause of one frame (2/100 s at 50 Hz) is queued at
+; every frame, and the next frame starts when that pause starts playing. The
+; firmware times the pauses to the sample: the speed is exact.
+; Ports (README section 15): A0h register number, A1h write it; 19h voice
+; (0 = beeper), 14h/15h Hz (0 = pause), 16h duration in 1/100 s (IN: free
+; places in the queue), 17h stop.
+
+bdos	equ	5
+fcb	equ	5ch
+psgreg	equ	0a0h
+psgval	equ	0a1h
+sfreql	equ	14h
+sfreqh	equ	15h
+sdur	equ	16h
+sbusy	equ	17h
+svoice	equ	19h
+qfree	equ	63		; IN 16h with nothing waiting in the queue
+
+	org	100h
+start:	ld	sp,stack
+	in	a,(sdur)	; no speaker: both ports read 0
+	ld	b,a
+	in	a,(sbusy)
+	or	b
+	jr	nz,snd
+	ld	de,mnone
+	jp	msgend
+snd:	ld	a,(fcb+1)	; a file name?
+	cp	' '
+	jr	nz,named
+	ld	de,musage
+	jp	msgend
+named:	ld	a,(fcb+9)	; no extension: .PSG
+	cp	' '
+	jr	nz,opn
+	ld	hl,fcb+9
+	ld	(hl),'P'
+	inc	hl
+	ld	(hl),'S'
+	inc	hl
+	ld	(hl),'G'
+opn:	xor	a
+	ld	(fcb+12),a	; extent
+	ld	(fcb+32),a	; current record
+	ld	de,buf
+	ld	c,26		; DMA = buf
+	call	bdos
+	ld	de,fcb
+	ld	c,15		; open
+	call	bdos
+	inc	a
+	jr	nz,opened
+	ld	de,mnofile
+	jp	msgend
+opened:	ld	a,128
+	ld	(ptr),a		; buffer empty: the next getb reads a record
+	ld	b,4		; "PSG", 1Ah
+	ld	hl,magic
+hdr:	push	bc
+	push	hl
+	call	getb
+	pop	hl
+	pop	bc
+	jp	c,notpsg
+	cp	(hl)
+	jp	nz,notpsg
+	inc	hl
+	djnz	hdr
+	call	getb		; version
+	jp	c,notpsg
+	ld	(ver),a
+	call	getb		; frame rate (version 10 on)
+	jp	c,notpsg
+	ld	c,a
+	ld	a,(ver)
+	cp	10
+	jr	c,rate50
+	ld	a,c
+	cp	10		; 10-100 Hz, else 50
+	jr	c,rate50
+	cp	101
+	jr	c,rateok
+rate50:	ld	a,50
+rateok:	ld	(rate),a
+	ld	b,10		; the rest of the header
+hrest:	push	bc
+	call	getb
+	pop	bc
+	jp	c,notpsg
+	djnz	hrest
+	ld	de,mplay
+	ld	c,9
+	call	bdos
+	ld	a,(rate)
+	call	prdec
+	ld	de,mplay2
+	ld	c,9
+	call	bdos
+
+	xor	a
+	out	(svoice),a	; voice 0: the frame clock
+	out	(sfreql),a
+	out	(sfreqh),a	; pauses
+	ld	hl,0
+	ld	(frames),hl
+	ld	(acc),hl
+	call	pause		; the first frame's pause: it starts at once
+frame:	call	tick		; wait for the frame, then queue the next one
+fbyte:	call	getb
+	jr	c,done		; end of the file
+	cp	0ffh
+	jr	z,frame
+	cp	0feh
+	jr	z,skip
+	cp	0fdh
+	jr	z,done
+	cp	10h
+	jr	nc,fbyte	; not a register: skipped
+	out	(psgreg),a
+	call	getb
+	jr	c,done
+	out	(psgval),a
+	jr	fbyte
+skip:	call	getb		; FEh n: n*4 frames
+	jr	c,done
+	or	a
+	jr	z,fbyte
+	ld	b,a
+skip1:	push	bc
+	call	tick
+	call	tick
+	call	tick
+	call	tick
+	pop	bc
+	djnz	skip1
+	jr	fbyte
+
+done:	call	quiet
+	ld	de,mend
+	jr	report
+abort:	ld	sp,stack	; a key during a wait
+	call	quiet
+	ld	de,mstop
+report:	ld	c,9
+	call	bdos
+	ld	hl,(frames)	; the time played, m:ss
+	ld	a,(rate)
+	ld	c,a
+	call	div8		; HL = seconds
+	ld	c,60
+	call	div8		; HL = minutes, A = seconds
+	push	af
+	ld	a,l
+	call	prdec
+	ld	a,':'
+	call	putc
+	pop	af
+	ld	b,'0'-1		; two digits
+tens:	inc	b
+	sub	10
+	jr	nc,tens
+	add	a,10
+	push	af
+	ld	a,b
+	call	putc
+	pop	af
+	add	a,'0'
+	call	putc
+	ld	de,crlf
+msgend:	ld	c,9
+	call	bdos
+	jp	0
+
+; Silence: every queue emptied, the three channels at volume 0
+quiet:	out	(sbusy),a	; stop
+	ld	b,8
+q1:	ld	a,b
+	out	(psgreg),a
+	xor	a
+	out	(psgval),a
+	inc	b
+	ld	a,b
+	cp	11
+	jr	c,q1
+	ret
+
+; Wait until the queued pause has started (nothing waits in the queue):
+; the frame begins. Then queue the next frame's pause. A key stops.
+tick:	ld	c,6		; direct console I/O: a key?
+	ld	e,0ffh
+	call	bdos
+	or	a
+	jp	nz,abort
+tw:	in	a,(sdur)
+	cp	qfree
+	jr	c,tw
+	ld	hl,(frames)
+	inc	hl
+	ld	(frames),hl
+; Queue a pause of one frame: 100/rate hundredths, the remainder carried
+; (60 Hz: 1, 2, 2, ...), so the speed is exact over time.
+pause:	ld	hl,(acc)
+	ld	de,100
+	add	hl,de
+	ld	a,(rate)
+	ld	e,a
+	ld	d,0
+	ld	b,0
+p1:	or	a
+	sbc	hl,de
+	jr	c,p2
+	inc	b
+	jr	p1
+p2:	add	hl,de
+	ld	(acc),hl
+	ld	a,b
+	or	a
+	ret	z		; under 1/100 s: added to the next one
+	out	(sdur),a
+	ret
+
+; Next byte of the file in A; carry = end of the file
+getb:	ld	a,(ptr)
+	cp	128
+	jr	c,gb1
+	ld	de,fcb
+	ld	c,20		; read sequential into buf
+	call	bdos
+	or	a
+	scf
+	ret	nz
+	xor	a
+gb1:	ld	e,a
+	inc	a
+	ld	(ptr),a
+	ld	d,0
+	ld	hl,buf
+	add	hl,de
+	ld	a,(hl)
+	or	a		; carry off
+	ret
+
+; HL = HL / C, A = the remainder
+div8:	xor	a
+	ld	b,16
+dv1:	add	hl,hl
+	rla
+	jr	c,dv2
+	cp	c
+	jr	c,dv3
+dv2:	sub	c
+	inc	l
+dv3:	djnz	dv1
+	ret
+
+; A in decimal, no leading zeros
+prdec:	ld	b,0		; B = 1 once a digit is printed
+	ld	c,100
+	call	pdig
+	ld	c,10
+	call	pdig
+	add	a,'0'
+	jp	putc
+pdig:	ld	d,0
+pd1:	cp	c
+	jr	c,pd2
+	sub	c
+	inc	d
+	jr	pd1
+pd2:	push	af
+	ld	a,d
+	or	b
+	jr	z,pd3		; a leading zero
+	ld	b,1
+	ld	a,d
+	add	a,'0'
+	push	bc
+	call	putc
+	pop	bc
+pd3:	pop	af
+	ret
+
+; Print the character in A (keeps BC, DE, HL)
+putc:	push	bc
+	push	de
+	push	hl
+	ld	e,a
+	ld	c,2
+	call	bdos
+	pop	hl
+	pop	de
+	pop	bc
+	ret
+
+notpsg:	ld	de,mnotpsg
+	jp	msgend
+
+magic:	db	'PSG',1ah
+mnone:	db	'No speaker: this firmware has no SOUND_SPEAKER.',13,10,'$'
+musage:	db	'Use: PSGPLAY file[.PSG]   (any key stops)',13,10,'$'
+mnofile:	db	'File not found.',13,10,'$'
+mnotpsg:	db	'Not a PSG file (no "PSG" header).',13,10,'$'
+mplay:	db	'Playing at $'
+mplay2:	db	' Hz, any key stops...',13,10,'$'
+mend:	db	'End, $'
+mstop:	db	'Stopped at $'
+crlf:	db	13,10,'$'
+
+ptr:	db	0
+ver:	db	0
+rate:	db	50
+frames:	dw	0
+acc:	dw	0
+buf:	ds	128
+	ds	64
+stack:

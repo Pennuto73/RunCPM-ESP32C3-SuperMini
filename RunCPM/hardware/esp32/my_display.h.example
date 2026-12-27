@@ -1,0 +1,83 @@
+// Your display: copy this file as my_display.h (same folder,
+// RunCPM/hardware/esp32/) and keep only the lines you need, without "//".
+// The board file (esp32_c3_supermini.h) reads it before its own display
+// settings, and every #define here wins. Updates never contain
+// my_display.h: your choices stay. The boot log says which file was used:
+// "Display: ..., settings from my_display.h".
+//
+// All the possible settings, with their meaning and the font table, are in
+// esp32_c3_supermini.h. The most common ones:
+
+// --- Display type: at most one (none = no display, console on telnet only) --
+// #define DISPLAY_TYPE_5110      // Nokia 5110 84x48
+// #define DISPLAY_TYPE_12864     // ST7565/ST7567 128x64
+// #define DISPLAY_TYPE_OLED_I2C  // OLED 128x64 I2C
+// #define DISPLAY_TYPE_ST7789    // IPS ST7789 240x240, colour
+// #define DISPLAY_TYPE_ST7735    // TFT ST7735S 128x128, colour
+// #define DISPLAY_TYPE_ILI9163   // TFT ILI9163C 128x128, colour (same module look: vertical
+//                                //   bands with the wrong one of these two)
+
+// --- Font of each display ----------------------------------------------------
+// Characters shown, columns x rows, of the 80x24 CP/M screen (the joystick
+// moves the window):
+//
+//                cell    Nokia 5110  128x64     ST7735,     ST7789
+//   font         pixels  84x48       OLED       ILI9163     240x240
+//                                               128x128
+//   FONT_TINY    4x6     21 x 8      32 x 10    32 x 21     60 x 24 (tiny)
+//   FONT_SMALL   4x6     21 x 8      32 x 10    32 x 21     60 x 24 (tiny)
+//   FONT_MEDIUM  5x8     16 x 6      25 x 8     25 x 16     48 x 24
+//   FONT_LARGE   6x10    14 x 4      21 x 6     21 x 12     40 x 24
+//   FONT_6X13    6x13    14 x 3      21 x 4     21 x 9      40 x 18
+//   FONT_8X13    8x13    10 x 3      16 x 4     16 x 9      30 x 18
+//   FONT_8X16    8x16    10 x 3      16 x 4     16 x 8      30 x 15
+//   FONT_9X15    9x15     9 x 3      14 x 4     14 x 8      26 x 16
+//   FONT_10X20   10x20    8 x 2      12 x 3     12 x 6      24 x 12
+//
+// TINY is tom_thumb, SMALL the 4x6, MEDIUM the 5x7, LARGE the 6x10; 8X16 is
+// Spleen, the others X11 (8X13 is xterm's). From 6X13 on they are sharp at
+// their own size and meant for the colour displays. Square displays rotated
+// by 90/270 degrees: the same numbers.
+// #define DISPLAY_5110_FONT   FONT_SMALL
+// #define DISPLAY_12864_FONT  FONT_SMALL
+// #define DISPLAY_OLED_FONT   FONT_SMALL
+// #define DISPLAY_ST7789_FONT FONT_9X15
+// #define DISPLAY_ST7735_FONT FONT_LARGE
+// #define DISPLAY_ILI9163_FONT FONT_LARGE
+
+// --- ST7789 240x240 ----------------------------------------------------------
+// #define DISPLAY_ST7789_SPI_MHZ 35     // default 27
+// #define DISPLAY_ST7789_NO_INVERT      // background shown white
+
+// --- ST7735 128x128 ----------------------------------------------------------
+// #define DISPLAY_ST7735_SPI_MHZ 15
+// #define DISPLAY_ST7735_X_OFFSET 2     // a strip of random pixels at one edge: other values
+// #define DISPLAY_ST7735_Y_OFFSET 1     //   (common 2/1, 2/3, 0/32)
+// #define DISPLAY_ST7735_RGB            // red and blue swapped
+// #define DISPLAY_ST7735_INVERT         // background shown white
+
+// --- ILI9163C 128x128 --------------------------------------------------------
+// #define DISPLAY_ILI9163_SPI_MHZ 15
+// #define DISPLAY_ILI9163_X_OFFSET 0    // default 0 / 32; a strip of random pixels at
+// #define DISPLAY_ILI9163_Y_OFFSET 32   //   the top or bottom: try Y 0
+// #define DISPLAY_ILI9163_RGB           // red and blue swapped
+// #define DISPLAY_ILI9163_INVERT        // background shown white
+
+// --- All colour displays -----------------------------------------------------
+// #define DISPLAY_TFT_FG 0x07E0         // default text colour, RGB565 (green)
+// #define DISPLAY_TFT_BG 0x0000         // default background (black)
+
+// --- Rotation, at most one (config.ini takes precedence) ---------------------
+// #define DISPLAY_ROTATE_180
+// #define DISPLAY_ROTATE_90             // square colour displays only
+// The joystick stays as on the PCB whatever the rotation (the rotation puts
+// right a module mounted another way). If you turn the whole board instead:
+// #define JOY_FOLLOWS_ROTATION
+
+// --- Speaker (README section 15) ---------------------------------------------
+// #define SPEAKER_PIN 3                 // another GPIO (default 10; 3: USER_IO_PIN -1 too); -1 = no speaker
+
+// --- User GPIOs (README section 16) -----------------------------------------
+// #define USER_OUT_PIN -1               // no user output on port 1Ah (default 8, the LED)
+// #define USER_IO_PIN -1                // no user input/output on ports 1Bh-1Dh (default 3)
+// #define SOUND_BELL_HZ 0               // no beep for the console's BEL
