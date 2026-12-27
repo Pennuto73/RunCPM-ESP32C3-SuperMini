@@ -109,9 +109,9 @@ board only the tests of the WiFi at boot (item 1).
   `.github/README.md`).
 - ~~The test documents contain data of the home network~~: done in the
   files (WiFi name and access point MAC addresses removed, IP addresses
-  changed to 192.168.1.x, board name `myboard`). The **git history** still
-  has them: publish from a fresh history (one commit) or rewrite it before
-  making the repository public.
+  changed to 192.168.1.x, board name `myboard`). Published from a fresh
+  history (one commit), so the old commits that still held them are not in
+  the public repository.
 - Upstream's `readme.md` and a `README.md` at the root of the GitHub
   repository clash on Windows/macOS (same name apart from case): the English
   description is therefore in `.github/README.md`.

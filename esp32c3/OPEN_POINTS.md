@@ -2,7 +2,8 @@
 
 Working list: decisions to take and things to check on the hardware, with
 the history of each test phase. Quotes in brackets are the author's words
-(translated).
+(translated). The development history before version 1.0 (the commits of
+each phase) is not in this repository: it was published as one commit.
 
 ## To decide
 
@@ -329,7 +330,7 @@ like the others, changing only the `#define` and the wiring (README §3).
      and WebServer (`tests/http/test_http_ops.cpp`, 74 + 7 checks); to be
      tried on the board (tests 11–18). Cost: +6.3 KB of flash.
    - Second round on the board (`RunCPM_fase5b.zip`, Huge APP scheme): the
-     user reports "everything works, delete and rename too".
+     author reports "everything works, delete and rename too".
    - On the author's question the recommended partition scheme becomes **Huge
      APP** (3 MB for the program, no OTA, which the firmware does not use):
      the firmware goes from 95% to 39% (README, "Partitions").
@@ -371,7 +372,7 @@ like the others, changing only the `#define` and the wiring (README §3).
      from the logs. `wifi_secrets.h` is compiled (it is in the sketch folder)
      and has the same data as `config.ini`. `AUTH_FAIL` at the first attempt
      with `wifi_secrets.h` too. Test 6 (no SD card): fine according to the
-     user ("it is exactly as you told me"). Tests 4, 5 and 7: the author "takes
+     author ("it is exactly as you told me"). Tests 4, 5 and 7: the author "takes
      them as good", without logs. So not seen on the board: the wrong lines
      (4) are covered by the PC tests; the switch to the fallback WiFi (5) is
      tested only in builds; the build without `wifi_secrets.h` (7) only with
@@ -433,7 +434,7 @@ like the others, changing only the `#define` and the wiring (README §3).
      key, XMODEM (checksum, CRC, 1K) and YMODEM batch send and receive,
      capture to file, sending text files, a phonebook with redial (in its own
      `.INI` in the **root** of the SD card, **not** in `config.ini`: the
-     user's decisions; CP/M does not see the root, so the firmware reads it
+     author's decisions; CP/M does not see the root, so the firmware reads it
      and the program gets it from the modem with AT commands, like the stored
      numbers of real modems), login scripts, disk commands (dir, delete,
      change drive and user), half duplex, hang up. Source and `.COM` ready;
@@ -489,7 +490,7 @@ like the others, changing only the `#define` and the wiring (README §3).
      with CS and an ILI9341 init.
    - ST7789 GMT130: **works on the board** with the existing code
      (`DISPLAY_TYPE_ST7789`, SCALE 2, 27 MHz, `DISPLAY_ST7789_INVERT`): the
-     user, "it works superlatively. readable and in colour: magnificent".
+     author, "it works superlatively. readable and in colour: magnificent".
      This also closes 12b (no CS, clock moved to GPIO20) as far as this test
      goes.
    - OLED: **done and working on the board** (`DISPLAY_TYPE_OLED_I2C`, SDA →
@@ -589,8 +590,8 @@ like the others, changing only the `#define` and the wiring (README §3).
    libraries (core 3.3.12, the author's board options): no warning, CRC table
    linked in both.
    **To watch on the board**: errors in the log, fsck after days of use.
-9o. **Freeze package** (`RunCPM_completo_freeze.zip`, commit 9c0185b): the
-   user, on the board: "everything works". The 8 ohm speaker is now on the
+9o. **Freeze package** (`RunCPM_completo_freeze.zip`, published as version 1.0): the
+   author, on the board: "everything works". The 8 ohm speaker is now on the
    board, with a BC337, 1 kΩ on the base and 68 Ω in series on 3V3: it
    plays, quieter than wanted (5V instead of 3V3 changed little, as
    expected: about +4 dB); advice given: 15 Ω on 3V3 (about +10 dB,
@@ -632,7 +633,7 @@ like the others, changing only the `#define` and the wiring (README §3).
    test: constant level faded, back when moving; the 27 Hz tone, a quiet
    level and the 20 Hz beeper untouched. Hardware advice given: 10 k base to
    GND, a 1 W resistor or this guard, optional speed-up capacitor; the
-   user's 1 k base resistor is fine (forced beta ~48).
+   author's 1 k base resistor is fine (forced beta ~48).
 9h. **User GPIOs** (the author: GPIO8 a programmable output, GPIO3 input/
    output; the disk LED stays and lives together with the program, with a
    config.ini key and a web form to unhook it). Ports 1Ah-1Dh
@@ -659,7 +660,7 @@ like the others, changing only the `#define` and the wiring (README §3).
    new module's MAC); if it works, the network ties the old MAC to another
    address (an old DHCP lease, or the repeater learning MAC-IP pairs), and a
    fixed address assigned by the Fritz!Box is the clean way. Left by the
-   user for a later project.
+   author for a later project.
    On the way, a bug was found and fixed: the speaker block of the board
    file came before my_display.h, so `SPEAKER_PIN -1` there had no effect.
 10. **SD card hot swap** (the author: today CP/M hangs if the card is removed).

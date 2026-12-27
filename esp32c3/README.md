@@ -929,7 +929,7 @@ SD errors: `SD: init failed (error 0x.., data 0x..)` (SdFat codes, see
 
 ## 9. Memory and flash
 
-**Current firmware** (freeze, commit 9c0185b: speaker, YM2149, user GPIOs,
+**Current firmware** (version 1.0: speaker, YM2149, user GPIOs,
 SD CRC included), Huge APP scheme, default `network_config.h`:
 
 | Core | Display | Flash (app) | Static RAM |
